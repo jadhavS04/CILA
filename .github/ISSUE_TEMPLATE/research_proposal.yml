@@ -1,0 +1,22 @@
+name: Research proposal
+description: Propose a reproducible CILA experiment
+labels: [research]
+body:
+  - type: textarea
+    id: hypothesis
+    attributes:
+      label: Hypothesis and motivation
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: Proposed method, baseline, metrics, and dataset provenance
+    validations:
+      required: true
+  - type: textarea
+    id: compute
+    attributes:
+      label: Compute budget, seeds, and reproducibility plan
+    validations:
+      required: true
