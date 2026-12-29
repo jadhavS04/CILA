@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: write
-  workflows: write
-  actions: write
 
 jobs:
   import-source:
@@ -102,10 +100,11 @@ jobs:
 
           if len(source_files) < 50:
               raise RuntimeError(f"Only {len(source_files)} source files found; refusing partial publish")
-          print(f"Validated archive: {len(source_files)} project files")
+          publishable = {p: b for p, b in source_files.items() if not p.startswith(".github/workflows/")}
+          print(f"Validated {len(source_files)} files; publishing {len(publishable)} non-workflow files")
 
-          total = len(source_files)
-          for index, (path, content) in enumerate(sorted(source_files.items()), start=1):
+          total = len(publishable)
+          for index, (path, content) in enumerate(sorted(publishable.items()), start=1):
               encoded_path = urllib.parse.quote(path, safe="/")
               existing = call(
                   "GET", f"/repos/{repository}/contents/{encoded_path}?ref=main",
@@ -125,8 +124,8 @@ jobs:
                   print(f"Published {index}/{total} files")
               time.sleep(0.15)
 
-          temporary_paths = [x["path"] for x in parts] + [".github/workflows/bootstrap-import.yml"]
-          for path in temporary_paths:
+          for item in parts:
+              path = item["path"]
               encoded_path = urllib.parse.quote(path, safe="/")
               existing = call(
                   "GET", f"/repos/{repository}/contents/{encoded_path}?ref=main",
@@ -134,18 +133,10 @@ jobs:
               )
               if existing is not None and not isinstance(existing, list):
                   call("DELETE", f"/repos/{repository}/contents/{encoded_path}", {
-                      "message": "chore: remove temporary CILA source importer",
+                      "message": "chore: remove temporary CILA source archive",
                       "sha": existing["sha"],
                       "branch": "main",
                   })
                   time.sleep(0.15)
-
-          print("CILA source tree published; temporary importer removed.")
-          try:
-              call("POST", f"/repos/{repository}/actions/workflows/ci.yml/dispatches", {
-                  "ref": "main"
-              })
-              print("Dispatched CI workflow on main.")
-          except Exception as exc:
-              print(f"CI dispatch could not be started automatically: {exc}")
+          print("All ordinary source files published and temporary archive chunks removed.")
           PY
