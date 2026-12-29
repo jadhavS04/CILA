@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+message: "If you use CILA in research, please cite the repository and release version."
+title: "CILA: Collective Intelligence Learning Architecture"
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/jadhavS04/CILA"
+version: 0.1.0
