@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a reproducible defect
+labels: [bug]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Include a minimal reproduction without credentials or private data.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: CILA version and Python version
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
