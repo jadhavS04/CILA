@@ -1,0 +1,104 @@
+# Copy to config/providers.yaml. This file contains configuration only, never secrets.
+# Unknown terms default to review_required. Do not change to allow without verifying
+# the exact account/API plan, region, model license, intended use, and current terms.
+providers:
+  - name: local-ollama
+    adapter: openai_compatible
+    enabled: false
+    base_url: http://localhost:11434/v1
+    model: SET_YOUR_LOCAL_MODEL_ID
+    api_key_env: LOCAL_MODEL_API_KEY
+    capabilities: [text]
+    training_policy: review_required
+    policy_reference: https://ollama.com/
+    policy_reviewed_at: null
+    max_tokens: 1500
+  - name: openai-compatible-provider
+    adapter: openai_compatible
+    enabled: false
+    base_url: https://YOUR_PROVIDER_HOST/v1
+    model: SET_MODEL_ID
+    api_key_env: EXAMPLE_PROVIDER_API_KEY
+    capabilities: [text]
+    training_policy: review_required
+    policy_reference: null
+    policy_reviewed_at: null
+    max_tokens: 1500
+  - name: anthropic-evaluation
+    adapter: anthropic
+    enabled: false
+    base_url: https://api.anthropic.com
+    model: SET_MODEL_ID
+    api_key_env: ANTHROPIC_API_KEY
+    capabilities: [text]
+    training_policy: evaluation_only
+    policy_reference: https://support.claude.com/en/articles/12326764-can-i-use-my-outputs-to-train-an-ai-model
+    policy_reviewed_at: null
+    max_tokens: 1500
+  - name: openai-evaluation
+    adapter: openai_compatible
+    enabled: false
+    base_url: https://api.openai.com/v1
+    model: SET_MODEL_ID
+    api_key_env: OPENAI_API_KEY
+    capabilities: [text]
+    training_policy: evaluation_only
+    policy_reference: https://openai.com/policies/usage-policies/
+    policy_reviewed_at: null
+    max_tokens: 1500
+
+  - name: deepseek-api
+    adapter: openai_compatible
+    enabled: false
+    base_url: https://api.deepseek.com/v1
+    model: SET_MODEL_ID
+    api_key_env: DEEPSEEK_API_KEY
+    capabilities: [text]
+    training_policy: review_required
+    policy_reference: https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html
+    policy_reviewed_at: null
+    max_tokens: 1500
+  - name: mistral-api
+    adapter: openai_compatible
+    enabled: false
+    base_url: https://api.mistral.ai/v1
+    model: SET_MODEL_ID
+    api_key_env: MISTRAL_API_KEY
+    capabilities: [text]
+    training_policy: review_required
+    policy_reference: https://legal.mistral.ai/terms/commercial-terms-of-service/
+    policy_reviewed_at: null
+    max_tokens: 1500
+  - name: groq-inference
+    adapter: openai_compatible
+    enabled: false
+    base_url: https://api.groq.com/openai/v1
+    model: SET_MODEL_ID
+    api_key_env: GROQ_API_KEY
+    capabilities: [text]
+    training_policy: review_required
+    policy_reference: https://console.groq.com/docs/overview
+    policy_reviewed_at: null
+    max_tokens: 1500
+  - name: openrouter
+    adapter: openai_compatible
+    enabled: false
+    base_url: https://openrouter.ai/api/v1
+    model: SET_MODEL_ID
+    api_key_env: OPENROUTER_API_KEY
+    capabilities: [text]
+    training_policy: review_required
+    policy_reference: null
+    policy_reviewed_at: null
+    max_tokens: 1500
+  - name: huggingface-local
+    adapter: hf_local
+    enabled: false
+    base_url: local://transformers
+    model: SET_LOCAL_HUGGINGFACE_MODEL_ID
+    api_key_env: null
+    capabilities: [text]
+    training_policy: review_required
+    policy_reference: null
+    policy_reviewed_at: null
+    max_tokens: 1000
