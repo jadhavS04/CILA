@@ -7,42 +7,152 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   import-source:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout main branch
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
-          persist-credentials: true
-
-      - name: Verify and extract source archive
+      - name: Import source using GitHub REST Git Data API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
         shell: bash
         run: |
-          set -euo pipefail
-          cat .bootstrap/part-*.b64 > "$RUNNER_TEMP/cila-source.b64"
-          base64 --decode "$RUNNER_TEMP/cila-source.b64" > "$RUNNER_TEMP/cila-source.tar.xz"
-          tar -tJf "$RUNNER_TEMP/cila-source.tar.xz" > "$RUNNER_TEMP/archive-files.txt"
-          grep -q '^CILA/' "$RUNNER_TEMP/archive-files.txt"
-          mkdir -p "$RUNNER_TEMP/extracted"
-          tar -xJf "$RUNNER_TEMP/cila-source.tar.xz" -C "$RUNNER_TEMP/extracted"
-          test -d "$RUNNER_TEMP/extracted/CILA"
-          cp -a "$RUNNER_TEMP/extracted/CILA/." ./
+          python - <<'PY'
+          import base64
+          import concurrent.futures
+          import io
+          import json
+          import os
+          import tarfile
+          import urllib.error
+          import urllib.request
+          from pathlib import PurePosixPath
 
-      - name: Commit the full project files
-        shell: bash
-        run: |
-          set -euo pipefail
-          rm -rf .bootstrap
-          rm -f .github/workflows/bootstrap-import.yml
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "feat: publish complete CILA research framework"
-            git push origin HEAD:main
-          fi
+          repository = os.environ["GH_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          api = "https://api.github.com"
+
+          def call(method, path, payload=None):
+              body = None if payload is None else json.dumps(payload).encode("utf-8")
+              request = urllib.request.Request(
+                  api + path,
+                  data=body,
+                  method=method,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": "Bearer " + token,
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Content-Type": "application/json",
+                      "User-Agent": "CILA-source-import",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=120) as response:
+                      raw = response.read()
+                      return json.loads(raw) if raw else None
+              except urllib.error.HTTPError as exc:
+                  detail = exc.read().decode("utf-8", "replace")
+                  raise RuntimeError(f"GitHub API {method} {path}: {exc.code} {detail}") from exc
+
+          ref = call("GET", f"/repos/{repository}/git/ref/heads/main")
+          head_sha = ref["object"]["sha"]
+          commit = call("GET", f"/repos/{repository}/git/commits/{head_sha}")
+          base_tree = commit["tree"]["sha"]
+          tree = call("GET", f"/repos/{repository}/git/trees/{base_tree}?recursive=1")
+          if tree.get("truncated"):
+              raise RuntimeError("Repository tree unexpectedly truncated")
+
+          part_entries = sorted(
+              (item for item in tree["tree"]
+               if item["type"] == "blob" and item["path"].startswith(".bootstrap/part-")
+                  and item["path"].endswith(".b64")),
+              key=lambda item: item["path"],
+          )
+          if not part_entries:
+              raise RuntimeError("No staged CILA archive parts found")
+
+          chunks = []
+          for item in part_entries:
+              blob = call("GET", f"/repos/{repository}/git/blobs/{item['sha']}")
+              chunks.append(base64.b64decode(blob["content"]).decode("ascii"))
+          archive_bytes = base64.b64decode("".join(chunks), validate=True)
+
+          source_files = {}
+          with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:xz") as archive:
+              for member in archive.getmembers():
+                  path = PurePosixPath(member.name)
+                  if path.is_absolute() or ".." in path.parts:
+                      raise RuntimeError(f"Unsafe archive path: {member.name}")
+                  if not path.parts or path.parts[0] != "CILA":
+                      raise RuntimeError(f"Unexpected archive root: {member.name}")
+                  if member.isdir():
+                      continue
+                  if not member.isfile() or len(path.parts) < 2:
+                      raise RuntimeError(f"Unsupported archive entry: {member.name}")
+                  relative = str(PurePosixPath(*path.parts[1:]))
+                  extracted = archive.extractfile(member)
+                  if extracted is None:
+                      raise RuntimeError(f"Could not read archive entry: {member.name}")
+                  source_files[relative] = extracted.read()
+
+          if len(source_files) < 50:
+              raise RuntimeError(f"Expected full project tree; only found {len(source_files)} files")
+
+          def upload_blob(item):
+              path, content = item
+              payload = {
+                  "content": base64.b64encode(content).decode("ascii"),
+                  "encoding": "base64",
+              }
+              result = call("POST", f"/repos/{repository}/git/blobs", payload)
+              return {
+                  "path": path,
+                  "mode": "100644",
+                  "type": "blob",
+                  "sha": result["sha"],
+              }
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+              entries = list(executor.map(upload_blob, source_files.items()))
+
+          # Remove the temporary archive and importer workflow in the same final tree.
+          for item in part_entries:
+              entries.append({
+                  "path": item["path"], "mode": "100644", "type": "blob", "sha": None
+              })
+          entries.append({
+              "path": ".github/workflows/bootstrap-import.yml",
+              "mode": "100644", "type": "blob", "sha": None
+          })
+
+          new_tree = call("POST", f"/repos/{repository}/git/trees", {
+              "base_tree": base_tree,
+              "tree": entries,
+          })
+          new_commit = call("POST", f"/repos/{repository}/git/commits", {
+              "message": "feat: publish complete CILA research framework",
+              "tree": new_tree["sha"],
+              "parents": [head_sha],
+          })
+
+          latest_ref = call("GET", f"/repos/{repository}/git/ref/heads/main")
+          if latest_ref["object"]["sha"] != head_sha:
+              raise RuntimeError("main moved during import; refusing to overwrite newer changes")
+          call("PATCH", f"/repos/{repository}/git/refs/heads/main", {
+              "sha": new_commit["sha"],
+              "force": False,
+          })
+          print(f"Published {len(source_files)} project files in commit {new_commit['sha']}")
+
+          # GITHUB_TOKEN pushes do not automatically trigger other workflows; dispatch CI explicitly.
+          try:
+              call("POST", f"/repos/{repository}/actions/workflows/ci.yml/dispatches", {
+                  "ref": "main"
+              })
+              print("Dispatched CI workflow on main")
+          except Exception as exc:
+              print(f"CI dispatch was not available: {exc}")
+          PY
