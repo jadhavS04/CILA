@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cila
+      POSTGRES_USER: cila
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - cila-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cila -d cila"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  api:
+    build: .
+    environment:
+      CILA_ENV: production
+      CILA_API_KEY: ${CILA_API_KEY:?Set CILA_API_KEY in .env}
+      CILA_DATABASE_URL: postgresql+psycopg://cila:${POSTGRES_PASSWORD}@db:5432/cila
+      CILA_PROVIDER_CONFIG: /app/config/providers.yaml
+      CILA_ALLOWED_ORIGINS: ${CILA_ALLOWED_ORIGINS:-}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./config:/app/config:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  cila-postgres:
