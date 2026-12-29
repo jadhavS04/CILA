@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  workflows: write
   actions: write
 
 jobs:
@@ -103,7 +104,6 @@ jobs:
               raise RuntimeError(f"Only {len(source_files)} source files found; refusing partial publish")
           print(f"Validated archive: {len(source_files)} project files")
 
-          # Contents API commits each file separately. Sequential writes avoid ref races.
           total = len(source_files)
           for index, (path, content) in enumerate(sorted(source_files.items()), start=1):
               encoded_path = urllib.parse.quote(path, safe="/")
@@ -125,7 +125,6 @@ jobs:
                   print(f"Published {index}/{total} files")
               time.sleep(0.15)
 
-          # Remove temporary transfer material after every source file is committed.
           temporary_paths = [x["path"] for x in parts] + [".github/workflows/bootstrap-import.yml"]
           for path in temporary_paths:
               encoded_path = urllib.parse.quote(path, safe="/")
