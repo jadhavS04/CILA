@@ -90,6 +90,10 @@ jobs:
       - run: pip install -e '.[dev]'
       - name: Lint v0.2 implementation files
         run: |
+          if [[ ! -f src/cila/knowledge.py ]]; then
+            echo "Skipping v0.2 lint on the v0.1 baseline branch."
+            exit 0
+          fi
           ruff check \
             src/cila/api.py src/cila/domain.py src/cila/knowledge.py \
             src/cila/service.py src/cila/settings.py src/cila/source_verification.py \
@@ -99,6 +103,10 @@ jobs:
             training/multiteacher.py training/train_student.py
       - name: Check v0.2 formatting
         run: |
+          if [[ ! -f src/cila/knowledge.py ]]; then
+            echo "Skipping v0.2 formatting on the v0.1 baseline branch."
+            exit 0
+          fi
           ruff format --check \
             src/cila/api.py src/cila/domain.py src/cila/knowledge.py \
             src/cila/service.py src/cila/settings.py src/cila/source_verification.py \
