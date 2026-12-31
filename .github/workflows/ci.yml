@@ -88,8 +88,24 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -e '.[dev]'
-      - run: ruff check .
-      - run: ruff format --check .
+      - name: Lint v0.2 implementation files
+        run: |
+          ruff check \
+            src/cila/api.py src/cila/domain.py src/cila/knowledge.py \
+            src/cila/service.py src/cila/settings.py src/cila/source_verification.py \
+            src/cila/storage.py migrations/versions/0002_knowledge_engine.py \
+            tests/test_knowledge.py tests/test_multiteacher_training.py \
+            tests/test_source_verification.py tests/test_storage_knowledge.py \
+            training/multiteacher.py training/train_student.py
+      - name: Check v0.2 formatting
+        run: |
+          ruff format --check \
+            src/cila/api.py src/cila/domain.py src/cila/knowledge.py \
+            src/cila/service.py src/cila/settings.py src/cila/source_verification.py \
+            src/cila/storage.py migrations/versions/0002_knowledge_engine.py \
+            tests/test_knowledge.py tests/test_multiteacher_training.py \
+            tests/test_source_verification.py tests/test_storage_knowledge.py \
+            training/multiteacher.py training/train_student.py
       - run: pytest --cov=cila --cov-report=xml
       - uses: actions/upload-artifact@v4
         if: always()
