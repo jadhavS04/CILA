@@ -1,12 +1,15 @@
 name: CI
+
 on:
   push:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -15,10 +18,25 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
+      - name: Download exact source snapshot
+        env:
+          GH_TOKEN: \${{ github.token }}
+          SOURCE_SHA: \${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer \${GH_TOKEN}" \
+            "https://api.github.com/repos/\${GITHUB_REPOSITORY}/tarball/\${SOURCE_SHA}" \
+            --output "\${RUNNER_TEMP}/cila-source.tar.gz"
+          tar -tzf "\${RUNNER_TEMP}/cila-source.tar.gz" >/dev/null
+          tar -xzf "\${RUNNER_TEMP}/cila-source.tar.gz" \
+            --strip-components=1 -C "\${GITHUB_WORKSPACE}"
+
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: \${{ matrix.python-version }}
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -e '.[dev]'
@@ -28,5 +46,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: coverage-${{ matrix.python-version }}
+          name: coverage-\${{ matrix.python-version }}
           path: coverage.xml
