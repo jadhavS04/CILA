@@ -83,7 +83,7 @@ async def verify_source_url(url: str, *, timeout_seconds: float = 8.0) -> Source
         )
     except UnsafeSourceURL as exc:
         return SourceVerification(status="unsafe_target", detail=str(exc), checked_url=url)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         return SourceVerification(
             status="dns_timeout",
             detail="DNS lookup exceeded its time limit.",

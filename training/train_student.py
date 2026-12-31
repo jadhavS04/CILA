@@ -5,7 +5,7 @@ import argparse
 import hashlib
 import json
 import platform
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -167,7 +167,7 @@ def main() -> None:
 
     manifest = {
         "cila_training_format": "multi_teacher_sft_v1",
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "base_model_id": args.model_id,
         "base_model_revision": args.model_revision,
         "dataset_path": dataset_path.name,

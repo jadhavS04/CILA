@@ -4,9 +4,9 @@ from __future__ import annotations
 import re
 import unicodedata
 import uuid
-from functools import lru_cache
 from collections import Counter
 from dataclasses import dataclass
+from functools import lru_cache
 from math import sqrt
 from typing import Any, Protocol
 
@@ -103,7 +103,8 @@ def _clean_sentence(sentence: str) -> str:
     sentence = unicodedata.normalize("NFKC", sentence)
     sentence = re.sub(r"^\s*(?:[-*•]+|\d+[.)])\s*", "", sentence)
     sentence = re.sub(r"^\s*#+\s*", "", sentence)
-    sentence = sentence.strip(" \t\r\n\"' *_")
+    sentence = sentence.strip()
+    sentence = re.sub(r"""^[\"'*_]+|[\"'*_]+$""", "", sentence)
     sentence = re.sub(r"\s+", " ", sentence)
     return sentence.rstrip(".,;:!?")
 
@@ -199,7 +200,7 @@ def _dense_similarities(texts: list[str], encoder: EmbeddingEncoder) -> list[lis
     for vector in vectors:
         norm = sqrt(sum(float(value) * float(value) for value in vector))
         rows.append([float(value) / norm if norm else 0.0 for value in vector])
-    return [[sum(a * b for a, b in zip(left, right)) for right in rows] for left in rows]
+    return [[sum(a * b for a, b in zip(left, right, strict=True)) for right in rows] for left in rows]
 
 
 def _contradiction_type(left: ClaimCandidate, right: ClaimCandidate) -> str | None:
@@ -228,10 +229,10 @@ def analyze_observations(
 
     claims: list[ClaimCandidate] = []
     for observation in observations:
-        if not getattr(observation, "text", None):
+        if not observation.text:
             continue
-        observation_id = str(getattr(observation, "id"))
-        provider = str(getattr(observation, "provider", "unknown"))
+        observation_id = str(observation.id)
+        provider = str(observation.provider or "unknown")
         seen: set[str] = set()
         for sentence in split_claims(observation.text):
             normalized = _normalize(sentence)
