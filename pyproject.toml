@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cila-intelligence"
-version = "0.1.0"
-description = "An open research framework for policy-aware multi-teacher knowledge transfer and student-model evaluation."
+version = "0.2.0"
+description = "A policy-aware multi-teacher knowledge intelligence and student-learning framework."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
 authors = [{ name = "CILA contributors" }]
-keywords = ["knowledge-distillation", "multi-teacher", "llm", "continual-learning", "huggingface", "research"]
+keywords = ["knowledge-distillation", "multi-teacher", "semantic-search", "llm", "huggingface", "research"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Framework :: FastAPI",
@@ -37,7 +37,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-cov>=5.0", "pytest-asyncio>=0.24", "httpx>=0.27", "ruff>=0.6", "mypy>=1.11", "types-PyYAML>=6.0"]
-training = ["torch>=2.5", "transformers>=4.45", "datasets>=3.0", "trl>=0.12", "peft>=0.13", "accelerate>=1.0", "huggingface_hub>=0.26"]
+training = ["torch>=2.5", "transformers>=4.45", "datasets>=3.0", "peft>=0.13", "accelerate>=1.0", "huggingface_hub>=0.26"]
+semantic = ["sentence-transformers>=3.0"]
 local-inference = ["torch>=2.5", "transformers>=4.45", "accelerate>=1.0"]
 hub = ["huggingface_hub>=0.26"]
 dashboard = ["streamlit>=1.38", "requests>=2.32"]
