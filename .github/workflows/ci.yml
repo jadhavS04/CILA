@@ -97,7 +97,7 @@ jobs:
           ruff check \
             src/cila/api.py src/cila/domain.py src/cila/knowledge.py \
             src/cila/service.py src/cila/settings.py src/cila/source_verification.py \
-            src/cila/storage.py migrations/versions/0002_knowledge_engine.py \
+            src/cila/storage.py src/cila/multiteacher.py migrations/versions/0002_knowledge_engine.py \
             tests/test_knowledge.py tests/test_multiteacher_training.py \
             tests/test_source_verification.py tests/test_storage_knowledge.py \
             training/multiteacher.py training/train_student.py
@@ -110,7 +110,7 @@ jobs:
           ruff format --check \
             src/cila/api.py src/cila/domain.py src/cila/knowledge.py \
             src/cila/service.py src/cila/settings.py src/cila/source_verification.py \
-            src/cila/storage.py migrations/versions/0002_knowledge_engine.py \
+            src/cila/storage.py src/cila/multiteacher.py migrations/versions/0002_knowledge_engine.py \
             tests/test_knowledge.py tests/test_multiteacher_training.py \
             tests/test_source_verification.py tests/test_storage_knowledge.py \
             training/multiteacher.py training/train_student.py || echo "::warning::Ruff formatting differences are advisory in this alpha; run ruff format on the listed v0.2 files."

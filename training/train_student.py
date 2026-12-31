@@ -10,7 +10,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from training.multiteacher import tokenize_sft_example, validate_multi_teacher_rows
+from cila.multiteacher import tokenize_sft_example, validate_multi_teacher_rows
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
