@@ -47,7 +47,7 @@ dashboard = ["streamlit>=1.38", "requests>=2.32"]
 cila = "cila.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/cila"]
+packages = ["src/cila", "dashboard"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"
