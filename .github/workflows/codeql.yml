@@ -21,7 +21,7 @@ jobs:
       - name: Fetch exact source using SHA-256 Git object format
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -49,8 +49,6 @@ jobs:
         with:
           category: "/language:python"
           output: codeql-sarif
-          ref: ${{ github.event.pull_request.head.ref && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
-          sha: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Preserve SARIF report for review
         if: always()
@@ -58,5 +56,5 @@ jobs:
         with:
           name: codeql-sarif-${{ github.run_id }}
           path: codeql-sarif/*.sarif
-          if-no-files-found: warn
-          retention-days: 7
+          if-no-files-found: error
+          retention-days: 14

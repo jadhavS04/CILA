@@ -2,28 +2,38 @@
 
 ## System boundaries
 
-CILA is the orchestration, data governance, curation, training, and evaluation framework. It is not itself a foundation model. The first milestone is deliberately a text-only research pipeline.
+CILA is the orchestration, knowledge governance, curation, training, and evaluation framework. It is not itself a foundation model. The first milestone is deliberately a text-only research pipeline.
 
 ### Planes
 
 1. **Control plane:** provider registry, model metadata, configuration, policy decisions.
-2. **Acquisition plane:** adapters query API/local teacher models and normalize responses.
-3. **Governance plane:** provenance, license/policy gate, review and audit history.
-4. **Learning plane:** export approved prompt/completion pairs; fine-tune an open-weight student with optional PEFT.
-5. **Evaluation plane:** held-out benchmark, regression reporting, model card and release artifacts.
+2. **Acquisition plane:** provider adapters query permitted API/local teachers and normalize attributed responses.
+3. **Knowledge plane:** sentence-level claim extraction, semantic similarity grouping, candidate contradiction detection, and citation URL discovery.
+4. **Evidence plane:** public URL reachability checks, source metadata, human review status, and claim-to-observation provenance.
+5. **Governance plane:** policy eligibility, human curation, approval/rejection, and audit history.
+6. **Learning plane:** export only approved prompt/completion pairs whose selected observations remain training-eligible; optional multi-teacher SFT.
+7. **Evaluation plane:** held-out benchmarks, regression reporting, experiment manifest, model card, and release gates.
+
+## Knowledge Intelligence Engine
+
+Each successful teacher response is stored as an immutable-at-the-application-layer observation with its provider, model, policy state, and review metadata. CILA extracts sentence-sized candidate claims and derives normalized lexical features. It groups related claims using TF-IDF cosine similarity by default. An optional local SentenceTransformer can be configured for dense embeddings.
+
+A cluster keeps an actual teacher sentence as its representative (the medoid); CILA does not fabricate a synthesized fact. Candidate contradictions are found by comparing similar claims for negation/polarity, opposite states/directions, or different numeric values. Every candidate remains pending human review. Similarity is not a confidence score and agreement is not proof.
+
+URLs found in outputs are stored as attributed evidence links. The verifier rejects local/private-network targets, only requests standard HTTP(S) ports, does not follow redirects, and bounds time/concurrency. A reachable response proves only URL availability at that time; source authority and claim entailment remain out of scope.
 
 ## Teacher topology
 
 - Teachers are queried independently and in parallel, not merged at the weight level.
 - The orchestrator does not interpret majority agreement as truth.
-- Heterogeneous teachers may use different tokenizers, context windows, safety policies, and modalities. The common interface normalizes metadata and text outputs only.
+- Heterogeneous teachers may use different tokenizers, context windows, safety policies, and modalities. The current common interface normalizes text outputs and provider metadata only.
 - API-only teachers are black-box. Internal logits, hidden states, and parameters are unavailable unless the vendor explicitly exposes them under an applicable agreement.
 
 ## Learning data lifecycle
 
-`configured -> queried -> observation stored with policy snapshot -> pending curation -> reviewed -> approved/rejected -> policy re-check -> JSONL export -> experiment -> benchmark -> candidate release`
+`configured -> queried -> attributed observations -> extracted claims -> semantic clusters/conflict candidates -> source review -> pending curation -> approved/rejected -> policy re-check -> JSONL export -> student experiment -> benchmark -> candidate release`
 
-An approved answer must name the exact source observations used. The export layer re-checks current training eligibility. A reviewer cannot override a provider's `deny` or `evaluation_only` status.
+A reviewer must select the exact source observations used for an answer. A reviewer cannot override a provider's `deny` or `evaluation_only` status. The multi-teacher trainer requires two distinct eligible providers per row unless its explicit single-teacher override is used.
 
 ## Production scaling
 
