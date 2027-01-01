@@ -67,6 +67,34 @@ flowchart TD
 
 Provider names and model IDs change. CILA stores them in configuration rather than hard-coding a supposed "latest" model list.
 
+## CILA v0.2 Knowledge Intelligence Engine
+
+CILA v0.2 adds an end-to-end knowledge analysis layer after each teacher run:
+
+1. **Claim extraction:** break attributed teacher responses into sentence-level candidate claims.
+2. **Semantic consolidation:** group related statements across providers. The default backend is deterministic TF-IDF cosine; for dense local embeddings, install the semantic extra and set `CILA_EMBEDDING_MODEL`.
+3. **Contradiction candidates:** flag possible polarity, opposing-direction/state, and numeric-value disagreements. These are review candidates, not automatic truth judgements.
+4. **Evidence URLs:** discover URLs in observations and run bounded HTTP reachability checks. A reachable URL is not proof that the source is authoritative or supports a claim.
+5. **Multi-teacher SFT:** export only human-approved completions whose source observations remain training-eligible. The training command validates provider provenance and writes a SHA-256 experiment manifest.
+
+Install the optional semantic backend:
+
+```bash
+pip install -e '.[semantic]'
+# Set CILA_EMBEDDING_MODEL to a locally approved SentenceTransformer model ID.
+```
+
+After `POST /v1/learn`, inspect `GET /v1/runs/{run_id}/knowledge` and `GET /v1/runs/{run_id}/sources`. Use `POST /v1/runs/{run_id}/sources/verify` for bounded URL checks and `POST /v1/contradictions/{finding_id}/review` to record a human disposition. Full request/response details are in [the v0.2 API reference](docs/API.md) and [Knowledge Engine guide](docs/KNOWLEDGE_ENGINE.md).
+
+The multi-teacher training entry point expects approved JSONL with at least two distinct eligible providers per example:
+
+```bash
+pip install -e '.[training]'
+python scripts/train_student.py --model-id YOUR_LICENSE-COMPATIBLE-BASE-MODEL --dataset datasets/approved/train.jsonl --output-dir artifacts/cila-student --seed 42 --lora
+```
+
+Use `--allow-single-teacher` only when deliberately running a single-teacher comparison. The result is a candidate artifact, not a validated release. Run held-out benchmarks and regression checks before publishing. CILA v0.2 performs response-level SFT, not hidden-state or logit distillation.
+
 ## Quick start
 
 ### 1. Requirements
@@ -137,7 +165,7 @@ Before exposing it to the internet: put it behind TLS/reverse proxy, restrict ne
 
 ## Student training
 
-The `training/` directory contains a TRL/Transformers SFT entry point. Install the training extra and use an **approved dataset plus a base model whose license permits your intended use**:
+The `training/` directory contains a Transformers Trainer SFT entry point. Install the training extra and use an **approved dataset plus a base model whose license permits your intended use**:
 
 ```bash
 pip install -e '.[training]'
