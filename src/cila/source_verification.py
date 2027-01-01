@@ -2,6 +2,8 @@
 
 A successful check proves only that a public URL responded at check time. It
 does not prove that the page is authoritative or that it supports a claim.
+DNS answers are pinned to the validated address for the actual TCP connection,
+preventing a second resolver lookup from rebinding the request to a private IP.
 """
 from __future__ import annotations
 
@@ -11,6 +13,7 @@ import socket
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+import httpcore
 import httpx
 
 
@@ -27,7 +30,50 @@ class UnsafeSourceURL(ValueError):
     """Raised when a URL is not safe to request from the CILA service."""
 
 
-def _resolve_public_host(host: str, port: int) -> None:
+class _PinnedNetworkBackend:
+    """Route a validated hostname to one already-checked public IP address.
+
+    httpcore still receives the original URL hostname, so HTTP Host and TLS
+    certificate/SNI validation use the hostname supplied by the source URL.
+    Only the TCP destination is pinned to the validated address.
+    """
+
+    def __init__(self, hostname: str, address: str) -> None:
+        self._hostname = hostname.rstrip(".").lower()
+        self._address = address
+        self._backend = httpcore.AnyIOBackend()
+
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: object = None,
+    ) -> httpcore.AsyncNetworkStream:
+        if host.rstrip(".").lower() != self._hostname:
+            raise OSError("Unexpected host requested by the pinned source transport.")
+        return await self._backend.connect_tcp(
+            host=self._address,
+            port=port,
+            timeout=timeout,
+            local_address=local_address,
+            socket_options=socket_options,
+        )
+
+    async def connect_unix_socket(
+        self,
+        path: str,
+        timeout: float | None = None,
+        socket_options: object = None,
+    ) -> httpcore.AsyncNetworkStream:
+        raise OSError("Unix sockets are not permitted for source verification.")
+
+    async def sleep(self, seconds: float) -> None:
+        await self._backend.sleep(seconds)
+
+
+def _resolve_public_host(host: str, port: int) -> str:
     lowered = host.rstrip(".").lower()
     if lowered in {"localhost", "localhost.localdomain"} or lowered.endswith(
         (".localhost", ".local", ".internal", ".test")
@@ -41,7 +87,7 @@ def _resolve_public_host(host: str, port: int) -> None:
     if literal is not None:
         if not literal.is_global:
             raise UnsafeSourceURL("Private, loopback, and reserved IP addresses are blocked.")
-        return
+        return str(literal)
 
     try:
         addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
@@ -49,10 +95,13 @@ def _resolve_public_host(host: str, port: int) -> None:
         raise OSError("The source hostname could not be resolved.") from exc
     if not addresses:
         raise OSError("The source hostname did not resolve to an address.")
-    for address in addresses:
-        resolved = ipaddress.ip_address(address[4][0].split("%", 1)[0])
-        if not resolved.is_global:
-            raise UnsafeSourceURL("The hostname resolves to a non-public IP address.")
+
+    resolved_addresses = [
+        ipaddress.ip_address(address[4][0].split("%", 1)[0]) for address in addresses
+    ]
+    if any(not address.is_global for address in resolved_addresses):
+        raise UnsafeSourceURL("The hostname resolves to a non-public IP address.")
+    return str(resolved_addresses[0])
 
 
 def validate_source_url(url: str) -> tuple[str, int]:
@@ -77,7 +126,7 @@ async def verify_source_url(url: str, *, timeout_seconds: float = 8.0) -> Source
     """Check public URL reachability without following redirects or downloading bodies."""
     try:
         host, port = validate_source_url(url)
-        await asyncio.wait_for(
+        address = await asyncio.wait_for(
             asyncio.to_thread(_resolve_public_host, host, port),
             timeout=min(timeout_seconds, 3.0),
         )
@@ -92,11 +141,17 @@ async def verify_source_url(url: str, *, timeout_seconds: float = 8.0) -> Source
     except OSError as exc:
         return SourceVerification(status="dns_error", detail=str(exc), checked_url=url)
 
+    transport = httpx.AsyncHTTPTransport(trust_env=False)
+    # HTTPX currently exposes no public network-backend injection parameter.
+    # Pin the backend on its httpcore pool; the supported httpcore major is
+    # explicitly constrained in project dependencies and covered by tests.
+    transport._pool._network_backend = _PinnedNetworkBackend(host, address)
     try:
         async with httpx.AsyncClient(
             timeout=timeout_seconds,
             follow_redirects=False,
             trust_env=False,
+            transport=transport,
             headers={"User-Agent": "CILA-source-verifier/0.2"},
         ) as client:
             response = await client.head(url)
