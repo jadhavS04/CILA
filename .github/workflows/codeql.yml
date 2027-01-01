@@ -18,134 +18,25 @@ jobs:
     name: Analyze Python
     runs-on: ubuntu-latest
     steps:
-      - name: Materialize source and reconstruct the exact SHA-256 commit
+      - name: Fetch exact source using SHA-256 Git object format
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
           set -euo pipefail
-          python - <<'PY'
-          import base64
-          import datetime
-          import json
-          import os
-          import pathlib
-          import urllib.error
-          import urllib.request
-
-          repo = os.environ["GITHUB_REPOSITORY"]
-          token = os.environ["GH_TOKEN"]
-          source_sha = os.environ["SOURCE_SHA"]
-          root = pathlib.Path(os.environ["GITHUB_WORKSPACE"]).resolve()
-          api = "https://api.github.com"
-
-          def get_json(path):
-              request = urllib.request.Request(
-                  api + path,
-                  headers={
-                      "Accept": "application/vnd.github+json",
-                      "Authorization": "Bearer " + token,
-                      "X-GitHub-Api-Version": "2022-11-28",
-                      "User-Agent": "CILA-CodeQL-source-loader",
-                  },
-              )
-              try:
-                  with urllib.request.urlopen(request, timeout=60) as response:
-                      return json.load(response)
-              except urllib.error.HTTPError as exc:
-                  raise RuntimeError(
-                      f"GitHub API GET {path} failed: {exc.code} "
-                      + exc.read().decode("utf-8", "replace")
-                  ) from exc
-
-          commit = get_json(f"/repos/{repo}/git/commits/{source_sha}")
-          tree = get_json(f"/repos/{repo}/git/trees/{source_sha}?recursive=1")
-          if tree.get("truncated"):
-              raise RuntimeError("Source tree response was truncated")
-          blobs = [item for item in tree["tree"] if item["type"] == "blob"]
-          if not blobs:
-              raise RuntimeError("Source tree contains no files")
-
-          written = 0
-          for item in blobs:
-              relative = pathlib.PurePosixPath(item["path"])
-              if relative.is_absolute() or ".." in relative.parts:
-                  raise RuntimeError(f"Unsafe repository path: {item['path']}")
-              blob = get_json(f"/repos/{repo}/git/blobs/{item['sha']}")
-              if blob.get("encoding") != "base64":
-                  raise RuntimeError(f"Unexpected blob encoding: {item['path']}")
-              data = base64.b64decode("".join(blob["content"].split()), validate=True)
-              destination = root.joinpath(*relative.parts)
-              destination.parent.mkdir(parents=True, exist_ok=True)
-              destination.write_bytes(data)
-              written += 1
-
-          metadata = {
-              "sha": source_sha,
-              "tree": commit["tree"]["sha"],
-              "parents": [parent["sha"] for parent in commit.get("parents", [])],
-              "author": commit["author"],
-              "committer": commit["committer"],
-              "message": commit["message"],
-          }
-          pathlib.Path("/tmp/cila-commit.json").write_text(
-              json.dumps(metadata), encoding="utf-8"
-          )
-          print(f"Materialized {written} files for remote commit {source_sha}")
-          PY
-
-          # The remote repository uses SHA-256 Git object IDs. Reconstruct the
-          # exact commit locally so CodeQL's git rev-parse HEAD matches GitHub.
           git init --object-format=sha256
-          git add -A
-          TREE_SHA="$(git write-tree)"
-          python - <<'PY'
-          import datetime
-          import json
-          import pathlib
-          import subprocess
-
-          metadata = json.loads(pathlib.Path("/tmp/cila-commit.json").read_text())
-          if subprocess.check_output(["git", "write-tree"], text=True).strip() != metadata["tree"]:
-              raise SystemExit("Local SHA-256 tree does not match the GitHub commit tree")
-
-          def git_identity(person):
-              date = datetime.datetime.fromisoformat(person["date"].replace("Z", "+00:00"))
-              stamp = int(date.timestamp())
-              offset = date.strftime("%z") or "+0000"
-              return f'{person["name"]} <{person["email"]}> {stamp} {offset}'
-
-          headers = [f'tree {metadata["tree"]}']
-          headers.extend(f"parent {parent}" for parent in metadata["parents"])
-          headers.append("author " + git_identity(metadata["author"]))
-          headers.append("committer " + git_identity(metadata["committer"]))
-          prefix = ("\n".join(headers) + "\n\n").encode("utf-8")
-          message = metadata["message"].encode("utf-8")
-          candidates = [prefix + message]
-          if not message.endswith(b"\n"):
-              candidates.append(prefix + message + b"\n")
-
-          expected = metadata["sha"]
-          for raw in candidates:
-              actual = subprocess.check_output(
-                  ["git", "hash-object", "-t", "commit", "-w", "--stdin"],
-                  input=raw,
-              ).decode().strip()
-              if actual == expected:
-                  subprocess.run(
-                      ["git", "update-ref", "refs/heads/cila-source", expected],
-                      check=True,
-                  )
-                  subprocess.run(["git", "reset", "--hard", expected], check=True)
-                  print(f"Reconstructed exact remote commit {actual}")
-                  break
-          else:
-              raise SystemExit(
-                  "Could not reproduce GitHub commit object exactly; refusing to "
-                  "upload CodeQL results against a synthetic commit"
-              )
-          PY
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          git checkout --detach FETCH_HEAD
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          if [[ "$ACTUAL_SHA" != "$SOURCE_SHA" ]]; then
+            echo "Fetched commit $ACTUAL_SHA, expected $SOURCE_SHA" >&2
+            exit 1
+          fi
+          echo "Checked out exact SHA-256 commit $ACTUAL_SHA"
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
