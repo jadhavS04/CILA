@@ -48,7 +48,7 @@ jobs:
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:python"
-          output: codeql-sarif"
+          output: codeql-sarif
 
       - name: Preserve SARIF report for review
         if: always()
