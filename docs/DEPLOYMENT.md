@@ -12,6 +12,7 @@ The Docker image runs migrations before starting Uvicorn. For an existing deploy
 
 - `CILA_SOURCE_VERIFICATION_TIMEOUT_SECONDS`: HTTP/DNS check time budget (default 8 seconds; maximum 30).
 - `CILA_EMBEDDING_MODEL`: optional SentenceTransformer model ID. Leave blank to use the offline TF-IDF backend. Install the extra with `pip install -e '.[semantic]'`.
+- `CILA_API_URL`: dashboard API endpoint, configured by the server operator. Defaults to `http://127.0.0.1:8000` for local development. Remote endpoints must use HTTPS; arbitrary API URLs are not accepted from dashboard visitors.
 
 The URL verifier rejects non-public targets and does not follow redirects. Do not expose source verification as an unauthenticated endpoint. Keep API access behind TLS and an appropriate network boundary.
 
