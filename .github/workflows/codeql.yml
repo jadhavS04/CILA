@@ -18,7 +18,7 @@ jobs:
     name: Analyze Python
     runs-on: ubuntu-latest
     steps:
-      - name: Materialize exact source tree through GitHub API
+      - name: Materialize source and reconstruct the exact SHA-256 commit
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -27,6 +27,7 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import base64
+          import datetime
           import json
           import os
           import pathlib
@@ -58,6 +59,7 @@ jobs:
                       + exc.read().decode("utf-8", "replace")
                   ) from exc
 
+          commit = get_json(f"/repos/{repo}/git/commits/{source_sha}")
           tree = get_json(f"/repos/{repo}/git/trees/{source_sha}?recursive=1")
           if tree.get("truncated"):
               raise RuntimeError("Source tree response was truncated")
@@ -79,16 +81,71 @@ jobs:
               destination.write_bytes(data)
               written += 1
 
-          print(f"Materialized {written} files from {source_sha}")
+          metadata = {
+              "sha": source_sha,
+              "tree": commit["tree"]["sha"],
+              "parents": [parent["sha"] for parent in commit.get("parents", [])],
+              "author": commit["author"],
+              "committer": commit["committer"],
+              "message": commit["message"],
+          }
+          pathlib.Path("/tmp/cila-commit.json").write_text(
+              json.dumps(metadata), encoding="utf-8"
+          )
+          print(f"Materialized {written} files for remote commit {source_sha}")
           PY
-          # GitHub's remote repository uses SHA-256 object IDs. GitHub-hosted
-          # actions still initialize local SHA-1 repos, so use a local snapshot.
-          # analyze receives the real remote SHA/ref explicitly for SARIF upload.
-          git init --object-format=sha1
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # The remote repository uses SHA-256 Git object IDs. Reconstruct the
+          # exact commit locally so CodeQL's git rev-parse HEAD matches GitHub.
+          git init --object-format=sha256
           git add -A
-          git commit -m "Create source snapshot for CodeQL"
+          TREE_SHA="$(git write-tree)"
+          python - <<'PY'
+          import datetime
+          import json
+          import pathlib
+          import subprocess
+
+          metadata = json.loads(pathlib.Path("/tmp/cila-commit.json").read_text())
+          if subprocess.check_output(["git", "write-tree"], text=True).strip() != metadata["tree"]:
+              raise SystemExit("Local SHA-256 tree does not match the GitHub commit tree")
+
+          def git_identity(person):
+              date = datetime.datetime.fromisoformat(person["date"].replace("Z", "+00:00"))
+              stamp = int(date.timestamp())
+              offset = date.strftime("%z") or "+0000"
+              return f'{person["name"]} <{person["email"]}> {stamp} {offset}'
+
+          headers = [f'tree {metadata["tree"]}']
+          headers.extend(f"parent {parent}" for parent in metadata["parents"])
+          headers.append("author " + git_identity(metadata["author"]))
+          headers.append("committer " + git_identity(metadata["committer"]))
+          prefix = ("\n".join(headers) + "\n\n").encode("utf-8")
+          message = metadata["message"].encode("utf-8")
+          candidates = [prefix + message]
+          if not message.endswith(b"\n"):
+              candidates.append(prefix + message + b"\n")
+
+          expected = metadata["sha"]
+          for raw in candidates:
+              actual = subprocess.check_output(
+                  ["git", "hash-object", "-t", "commit", "-w", "--stdin"],
+                  input=raw,
+              ).decode().strip()
+              if actual == expected:
+                  subprocess.run(
+                      ["git", "update-ref", "refs/heads/cila-source", expected],
+                      check=True,
+                  )
+                  subprocess.run(["git", "reset", "--hard", expected], check=True)
+                  print(f"Reconstructed exact remote commit {actual}")
+                  break
+          else:
+              raise SystemExit(
+                  "Could not reproduce GitHub commit object exactly; refusing to "
+                  "upload CodeQL results against a synthetic commit"
+              )
+          PY
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
