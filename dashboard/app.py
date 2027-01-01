@@ -100,8 +100,8 @@ for item in st.session_state.get("records", []):
             selected = st.multiselect(
                 "Choose sources actually used in your curated answer",
                 list(selectable),
-                format_func=lambda oid: (
-                    f"{selectable[oid]['provider']} · {selectable[oid]['model']}"
+                format_func=lambda oid, choices=selectable: (
+                    f"{choices[oid]['provider']} · {choices[oid]['model']}"
                 ),
                 key=f"src-{item['id']}",
             )
