@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  security-events: write
 
 jobs:
   analyze:
@@ -20,7 +21,7 @@ jobs:
       - name: Fetch exact source using SHA-256 Git object format
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -43,15 +44,11 @@ jobs:
           languages: python
           build-mode: none
 
-      # GitHub's code-scanning upload endpoint currently rejects this repository's
-      # SHA-256 commit OIDs as a hash-algorithm mismatch. Keep analysis enabled,
-      # retain the SARIF artifact, and avoid reporting a false scan failure.
-      - name: Perform CodeQL analysis (retain SARIF locally)
+      - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:python"
-          output: codeql-sarif
-          upload: false
+          output: codeql-sarif"
 
       - name: Preserve SARIF report for review
         if: always()
