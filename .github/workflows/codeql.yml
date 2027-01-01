@@ -81,9 +81,9 @@ jobs:
 
           print(f"Materialized {written} files from {source_sha}")
           PY
-          # GitHub's Git server currently advertises SHA-256 object IDs, while
-          # hosted runners/actions still expect SHA-1 repositories. Build a
-          # local SHA-1 snapshot from the exact API-materialized source tree.
+          # GitHub's remote repository uses SHA-256 object IDs. GitHub-hosted
+          # actions still initialize local SHA-1 repos, so use a local snapshot.
+          # analyze receives the real remote SHA/ref explicitly for SARIF upload.
           git init --object-format=sha1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -100,3 +100,5 @@ jobs:
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:python"
+          ref: ${{ github.event.pull_request.head.ref && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
+          sha: ${{ github.event.pull_request.head.sha || github.sha }}
