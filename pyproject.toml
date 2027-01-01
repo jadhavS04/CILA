@@ -63,6 +63,9 @@ src = ["src"]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["dashboard"]
+
 [tool.mypy]
 python_version = "3.11"
 warn_return_any = true
